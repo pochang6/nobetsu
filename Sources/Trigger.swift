@@ -45,6 +45,7 @@ enum TriggerSettings {
 /// - ⌘ を単独で長押し → 開始
 /// - もう一度 ⌘ を単独で軽く叩く → 停止
 /// - ESC → 停止（認識中だけ横取りするので、普段の ESC は素通しする）
+/// - 設定したショートカット → 開始と停止の切り替え
 ///
 /// ⌘ は macOS のあらゆるショートカットの起点なので、素朴に「長押しで発火」にすると
 /// ⌘Tab や ⌘S を打とうとして一瞬ためらっただけで暴発する。
@@ -65,6 +66,14 @@ final class TriggerMonitor {
 
     /// 開始に使う ⌘。既定は左右どちらでも反応する
     var commandKeyChoice: CommandKeyChoice = .both
+
+    /// 開始と停止を切り替えるショートカット。無ければ ⌘ と ESC だけで動く
+    var shortcut: Shortcut?
+
+    /// ショートカットの設定中だけ入れる。押された組み合わせを渡す。
+    ///
+    /// ダイアログの側で受けると他のアプリが使っている組み合わせが届かない
+    var onRecordShortcut: ((Shortcut) -> Void)?
 
     var onStart: (() -> Void)?
     var onStop: (() -> Void)?
@@ -179,16 +188,19 @@ final class TriggerMonitor {
         let momentum = type == .scrollWheel
             ? event.getIntegerValueField(.scrollWheelEventMomentumPhase)
             : 0
+        let isRepeat = type == .keyDown
+            && event.getIntegerValueField(.keyboardEventAutorepeat) != 0
 
         let swallow = MainActor.assumeIsolated {
-            monitor.handle(type: type, keyCode: keyCode, flags: flags, momentum: momentum)
+            monitor.handle(type: type, keyCode: keyCode, flags: flags, momentum: momentum,
+                           isRepeat: isRepeat)
         }
         return swallow ? nil : Unmanaged.passUnretained(event)
     }
 
     /// 戻り値 true でイベントを飲み込む
     func handle(type: CGEventType, keyCode: Int64, flags: CGEventFlags,
-                momentum: Int64) -> Bool {
+                momentum: Int64, isRepeat: Bool = false) -> Bool {
 
         // ⌘ の「離す」を取りこぼしていたら、ここで立て直す。
         //
@@ -224,6 +236,22 @@ final class TriggerMonitor {
             return false
 
         case .keyDown:
+            if let onRecordShortcut {
+                let pressed = Shortcut(keyCode: keyCode, flags: flags)
+                // ESC だけなら取り消し。ダイアログのボタンに任せる
+                if keyCode == TriggerMonitor.keyEscape && pressed.modifiers.isEmpty { return false }
+                if !isRepeat { DispatchQueue.main.async { onRecordShortcut(pressed) } }
+                return true
+            }
+
+            if let shortcut, shortcut.matches(keyCode: keyCode, flags: flags) {
+                // ⌘ を含むショートカットなら ⌘ の長押しや単独タップとしては扱わない
+                if commandDownAt != nil { invalidateHold() }
+                // キーを押し続けても切り替えるのは最初の1回だけ
+                if !isRepeat { toggleByShortcut() }
+                return true
+            }
+
             // 認識中の ESC は飲み込んで停止に使う。
             // 呼び出しはコールバックの外へ逃がす。ここで待たせるとタップが切られる
             if isRunning && keyCode == TriggerMonitor.keyEscape {
@@ -287,6 +315,20 @@ final class TriggerMonitor {
         }
     }
 
+    // MARK: - ショートカット
+
+    private func toggleByShortcut() {
+        if isRunning && !isPaused {
+            Log.write("ショートカット → 停止")
+            // ESC と同じ理由で打ち込みはこの場で止める
+            fireUserTookOver()
+            fireStop()
+        } else {
+            Log.write("ショートカット → \(isPaused ? "再開" : "開始")")
+            fireStart()
+        }
+    }
+
     // MARK: - ⌘ の押し下げと離し
 
     private func commandDown(keyCode: Int64) {
@@ -306,6 +348,8 @@ final class TriggerMonitor {
 
         // 認識中は長押しで始めるものが無い。一時停止中は再開に使う
         guard !isRunning || isPaused else { return }
+        // ショートカットの設定中は ⌘ を長押ししても開始しない
+        guard onRecordShortcut == nil else { return }
 
         guard commandKeyChoice.accepts(keyCode: keyCode) else { return }
 

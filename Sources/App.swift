@@ -57,6 +57,13 @@ final class Controller: ObservableObject {
             Defaults.commandKeyChoice = commandKeyChoice
         }
     }
+    /// 開始と停止を切り替えるショートカット
+    @Published private(set) var shortcut: Shortcut? {
+        didSet {
+            trigger.shortcut = shortcut
+            Defaults.shortcut = shortcut
+        }
+    }
     /// 入力先から離れたら止める。
     ///
     /// 既定は有効。始めたことを忘れたまま別のアプリへ移り、
@@ -100,9 +107,11 @@ final class Controller: ObservableObject {
         stopsWhenFocusLeaves = Defaults.stopsWhenFocusLeaves
         holdThreshold = Defaults.holdThreshold
         commandKeyChoice = Defaults.commandKeyChoice
+        shortcut = Defaults.shortcut
         soundEnabled = Sounds.enabled
         trigger.holdThreshold = holdThreshold
         trigger.commandKeyChoice = commandKeyChoice
+        trigger.shortcut = shortcut
         engine.useFarField = useFarField
         engine.levelHandler = { [weak self] level in
             self?.indicator.update(level: level)
@@ -248,6 +257,29 @@ final class Controller: ObservableObject {
     // MARK: - 開始と停止
 
     func toggle() { engine.isActive ? stop() : start() }
+
+    /// ショートカットを設定するダイアログを開く。キーが押されたらその場で設定して閉じる
+    func chooseShortcut() {
+        guard !engine.isActive, !needsPermission else { return }
+
+        let alert = NSAlert()
+        alert.messageText = "開始と停止に使うキーを押してください"
+        alert.informativeText = "いまの設定: \(shortcut?.title ?? "なし")"
+        alert.addButton(withTitle: "キャンセル").keyEquivalent = "\u{1b}"
+        if shortcut != nil { alert.addButton(withTitle: "ショートカットを使わない") }
+
+        trigger.onRecordShortcut = { [weak self] pressed in
+            // ダイアログを閉じたあとに遅れて届いた分は受け取らない
+            guard let self, self.trigger.onRecordShortcut != nil else { return }
+            self.trigger.onRecordShortcut = nil
+            self.shortcut = pressed
+            NSApp.stopModal(withCode: .OK)
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        let response = alert.runModal()
+        trigger.onRecordShortcut = nil
+        if response == .alertSecondButtonReturn { shortcut = nil }
+    }
 
     func start() {
         guard engine.canStart else { return }
@@ -561,6 +593,20 @@ enum Defaults {
         set {
             UserDefaults.standard.set(TriggerSettings.normalizedHoldThreshold(newValue),
                                       forKey: "nobetsu.holdThreshold")
+        }
+    }
+
+    static var shortcut: Shortcut? {
+        get {
+            (UserDefaults.standard.dictionary(forKey: "nobetsu.shortcut") as? [String: Int])
+                .flatMap(Shortcut.init(stored:))
+        }
+        set {
+            guard let newValue else {
+                UserDefaults.standard.removeObject(forKey: "nobetsu.shortcut")
+                return
+            }
+            UserDefaults.standard.set(newValue.stored, forKey: "nobetsu.shortcut")
         }
     }
 
