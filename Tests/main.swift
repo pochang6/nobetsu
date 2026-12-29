@@ -28,6 +28,9 @@ struct Tests {
         advice()
         triggerSettings()
         triggerHold()
+        shortcut()
+        shortcutToggle()
+        shortcutRecording()
         archive()
         dictionaryStorage()
         dictionaryLoading()
@@ -323,6 +326,91 @@ struct Tests {
         m.isPaused = true
         _ = m.handle(type: .flagsChanged, keyCode: leftCmd, flags: cmd, momentum: 0)
         expect("一時停止中は長押しで再開できる", m.isHoldPending, true)
+    }
+
+    static func shortcut() {
+        let space: Int64 = 49, f5: Int64 = 96, keyA: Int64 = 0
+        let option = CGEventFlags.maskAlternate
+
+        expect("文字キーの書き方", Shortcut(keyCode: keyA, flags: []).title, "A")
+        expect("F5 の書き方", Shortcut(keyCode: f5, flags: []).title, "F5")
+        expect("⌥Space の書き方", Shortcut(keyCode: space, flags: option).title, "⌥Space")
+        expect("修飾キーはメニューと同じ順に並べる",
+               Shortcut(keyCode: space, flags: [.maskCommand, .maskShift, .maskAlternate, .maskControl]).title,
+               "⌃⌥⇧⌘Space")
+
+        let saved = Shortcut(keyCode: space, flags: option)
+        expect("保存して読み戻せる", Shortcut(stored: saved.stored) == saved, true)
+        expect("壊れた保存値は無かったことにする", Shortcut(stored: ["keyCode": 49]) == nil, true)
+        expect("Caps Lock が入っていても一致する",
+               saved.matches(keyCode: space, flags: [option, .maskAlphaShift]), true)
+        expect("修飾キーが余分に付いていたら別のショートカット",
+               saved.matches(keyCode: space, flags: [option, .maskControl]), false)
+    }
+
+    /// 開始と停止は次のループへ逃がされるので、run loop を回してから数える
+    @MainActor
+    static func shortcutToggle() {
+        let space: Int64 = 49, leftCmd: Int64 = 55
+        let option = CGEventFlags.maskAlternate, cmd = CGEventFlags.maskCommand
+
+        func press(_ shortcut: Shortcut?, running: Bool = false, paused: Bool = false,
+                   isRepeat: Bool = false) -> String {
+            let m = TriggerMonitor()
+            m.shortcut = shortcut
+            m.isRunning = running
+            m.isPaused = paused
+            var fired = ""
+            m.onStart = { fired += "開始" }
+            m.onStop = { fired += "停止" }
+            let swallowed = m.handle(type: .keyDown, keyCode: space, flags: option, momentum: 0,
+                                     isRepeat: isRepeat)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+            return fired + (swallowed ? "/飲み込む" : "/素通し")
+        }
+
+        let optionSpace = Shortcut(keyCode: space, flags: option)
+        expect("設定していなければ素通しする", press(nil), "/素通し")
+        expect("ショートカットで始まる", press(optionSpace), "開始/飲み込む")
+        expect("認識中のショートカットで止まる", press(optionSpace, running: true), "停止/飲み込む")
+        expect("一時停止中のショートカットで再開する",
+               press(optionSpace, running: true, paused: true), "開始/飲み込む")
+        expect("押しっぱなしの繰り返しでは切り替えない",
+               press(optionSpace, running: true, isRepeat: true), "/飲み込む")
+
+        // ⌘ を含む組み合わせ。⌘ の単独タップとしても数えると、始めた直後に止まる
+        let m = TriggerMonitor()
+        m.holdThreshold = 60
+        m.shortcut = Shortcut(keyCode: space, flags: cmd)
+        m.isRunning = true
+        var stops = 0
+        m.onStop = { stops += 1 }
+        _ = m.handle(type: .flagsChanged, keyCode: leftCmd, flags: cmd, momentum: 0)
+        _ = m.handle(type: .keyDown, keyCode: space, flags: cmd, momentum: 0)
+        _ = m.handle(type: .flagsChanged, keyCode: leftCmd, flags: [], momentum: 0)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        expect("⌘ を含むショートカットは1回だけ数える", stops, 1)
+    }
+
+    @MainActor
+    static func shortcutRecording() {
+        let space: Int64 = 49, escape: Int64 = 53, leftCmd: Int64 = 55
+        let m = TriggerMonitor()
+        m.holdThreshold = 60
+        var recorded: [String] = []
+        m.onRecordShortcut = { recorded.append($0.title) }
+
+        _ = m.handle(type: .flagsChanged, keyCode: leftCmd, flags: .maskCommand, momentum: 0)
+        expect("設定中の ⌘ は長押しと数えない", m.isHoldPending, false)
+        _ = m.handle(type: .flagsChanged, keyCode: leftCmd, flags: [], momentum: 0)
+
+        expect("設定中のキーは他のアプリへ渡さない",
+               m.handle(type: .keyDown, keyCode: space, flags: [], momentum: 0), true)
+        _ = m.handle(type: .keyDown, keyCode: space, flags: .maskAlternate, momentum: 0)
+        expect("ESC は取り消しのために素通しする",
+               m.handle(type: .keyDown, keyCode: escape, flags: [], momentum: 0), false)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        expect("押した組み合わせを順に受け取る", recorded.joined(separator: " "), "Space ⌥Space")
     }
 
     /// ログは追記しかしないので、放っておくと際限なく育つ。

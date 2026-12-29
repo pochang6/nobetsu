@@ -183,6 +183,7 @@ macOS 側の不具合があるためです。**入力監視が下りない限り
 | **⌘ を長押し**（既定1.0秒） | 認識が始まる。指を離しても続く |
 | **もう一度 ⌘ を軽く叩く** | 停止 |
 | **ESC** | 停止 |
+| 設定したショートカット | 開始と停止の切り替え |
 | 目印の停止ボタンをクリック | 停止 |
 
 開始と終了は音で知らせます。画面を見ていなくても状態が分かります。
@@ -205,6 +206,7 @@ macOS 側の不具合があるためです。**入力監視が下りない限り
 | 認識中の文字を画面に流す | 切 | 認識中の文字を画面上に大きく流します。**入力先の文章と重なって読みにくくなる**ので既定は切です |
 | 開始までの長押し | **1.0秒** | 0.5〜2.0秒の範囲を0.1秒刻みで調整します。コピーや貼り付けの次のキーを押すまで迷っても発火しにくいよう、以前の0.5秒から既定を延ばしました |
 | 開始に使う ⌘ | **左右どちらでも** | 「左だけ」「右だけ」に絞れます。ここで選ぶのは開始キーだけで、停止は左右どちらの⌘でもできます |
+| 開始と停止のショートカット | **なし** | 開始と停止を切り替えるキーを設定できます（例: `⌥Space`、`F5`） |
 | 入力先から離れたら止める | **入** | 別のアプリや別の画面へ移った時点で止まります（[下記](#入力先から離れたら止める)）。切ると、どこへ移っても喋り続けられます |
 | 遠距離マイク補正 | **入** | マイクから離れて話す前提で認識します。マイクを口元に近づけて使う場合は切ってください。認識中は変更できません |
 | 辞書を編集する | — | 個人辞書をテキストエディタで開きます。無ければ雛形を作ります |
@@ -514,6 +516,7 @@ Everything runs on your Mac; no audio or text leaves the device.
 
 The hold time is adjustable from 0.5 to 2.0 seconds in 0.1-second steps. You can also
 choose both Command keys, only the left one, or only the right one for starting dictation.
+You can also set a shortcut that starts and stops dictation.
 
 *Nobetsu maku nashi* (のべつ幕なし) is a Japanese phrase meaning "without ever lowering
 the curtain" — going on and on without pause.

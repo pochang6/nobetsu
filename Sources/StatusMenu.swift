@@ -96,6 +96,9 @@ final class StatusMenu: NSObject, NSMenuDelegate {
             menu.addItem(.separator())
             menu.addItem(label("⌘ を長押しで開始"))
             menu.addItem(label("もう一度 ⌘、または ESC で停止"))
+            if let shortcut = controller.shortcut {
+                menu.addItem(label("\(shortcut.title) で開始・停止"))
+            }
             menu.addItem(.separator())
         }
 
@@ -130,6 +133,12 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         }
         menu.addItem(command)
         menu.setSubmenu(commandMenu, for: command)
+
+        let shortcut = button("開始と停止のショートカット: \(controller.shortcut?.title ?? "なし")…",
+                              #selector(chooseShortcut))
+        // キーの見張りが動いていないと押された組み合わせを受け取れない
+        shortcut.isEnabled = !controller.needsPermission && !controller.isActive
+        menu.addItem(shortcut)
 
         menu.addItem(MenuToggle.item("入力先から離れたら止める", controller, \.stopsWhenFocusLeaves))
         menu.addItem(MenuToggle.item("遠距離マイク補正", controller, \.useFarField,
@@ -192,6 +201,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
               let choice = CommandKeyChoice(rawValue: raw) else { return }
         controller.commandKeyChoice = choice
     }
+    @objc private func chooseShortcut() { controller.chooseShortcut() }
     @objc private func revealDictionaryIssue(_ sender: NSMenuItem) {
         guard let url = sender.representedObject as? URL else { return }
         NSWorkspace.shared.selectFile(url.path,

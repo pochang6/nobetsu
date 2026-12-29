@@ -25,6 +25,7 @@ swiftc \
   Sources/PermissionAdvice.swift \
   Sources/Injector.swift \
   Sources/Trigger.swift \
+  Sources/Shortcut.swift \
   Sources/DictationLifecycle.swift \
   Sources/IndicatorPlacement.swift \
   Sources/IndicatorScreenPreference.swift \
